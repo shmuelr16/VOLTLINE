@@ -80,8 +80,11 @@ func firstPersonView(bikeId: String, pos: Vec3, heading: Float, pitch: Float, le
     let d = VehicleDesign.design(for: bikeId)
     let m = arena * vehicleMatrix(d, pos: pos, heading: heading, pitch: pitch, lean: lean, surge: surge)
     let rl = clampf(riderLean, -1, 1), su = clampf(surge, -0.7, 1)
-    var eyeL = d.eyes[0]
-    eyeL += (d.eyes[1] - d.eyes[0]) * max(rl, 0) + (d.eyes[2] - d.eyes[0]) * max(-rl, 0) + (d.eyes[3] - d.eyes[0]) * su
+    let e0: Vec3 = d.eyes[0]
+    let right: Vec3 = (d.eyes[1] - e0) * max(rl, 0)
+    let left: Vec3 = (d.eyes[2] - e0) * max(-rl, 0)
+    let tuck: Vec3 = (d.eyes[3] - e0) * su
+    let eyeL: Vec3 = e0 + right + left + tuck
     let eye = m.transformPoint(eyeL)
     let yaw = rl * d.headTurn * 0.6
     let down: Float = d.kind == .car ? -0.08 : -0.34 + max(su, 0) * 0.1
