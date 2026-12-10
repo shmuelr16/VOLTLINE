@@ -51,6 +51,7 @@ Sources/Voltline/            the app
   Render/TextureFactory.swift  billboard atlas (original brands drawn with CoreGraphics)
   Audio/Synth.swift          real-time synth: 4 procedural synthwave songs, engines, trail hum/crackle, SFX
   Audio/AudioEngine.swift    AVAudioEngine + AVAudioSourceNode wrapper
+  Audio/CustomMusic.swift    player's own files from Application Support/VOLTLINE/Music (AVAudioPlayer playlist)
   Input/InputManager.swift   keyboard (rebindable) + GameController, menu navigation edges
   UI/                        SwiftUI overlays: title, setups, garage, settings, key bindings, HUD, pause, results
 ```

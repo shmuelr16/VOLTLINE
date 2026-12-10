@@ -8,9 +8,12 @@ final class AudioEngine {
     private(set) var synth: Synth = Synth(sampleRate: 48000)
     private var started = false
     private var currentMusic: MusicTrack = .none
+    private let custom = CustomMusicPlayer()
+    private var useCustom = true
 
     func start() {
         guard !started else { return }
+        CustomMusicPlayer.ensureFolder()
         let out = engine.outputNode.inputFormat(forBus: 0)
         let sr = out.sampleRate > 0 ? out.sampleRate : 48000
         synth = Synth(sampleRate: Float(sr))
@@ -40,6 +43,26 @@ final class AudioEngine {
         synth.master = master
         synth.musicVol = music
         synth.sfxVol = sfx
+        custom.volume = master * music
+    }
+
+    /// Built-in synth soundtrack or the player's own files from the music folder.
+    func setMusicSource(custom on: Bool) {
+        useCustom = on
+        routeMusic()
+    }
+
+    /// True when the player's own files are playing instead of the built-in songs.
+    var playingCustomMusic: Bool { useCustom && !CustomMusicPlayer.tracks().isEmpty }
+
+    private func routeMusic() {
+        if playingCustomMusic {
+            synth.setMusic(.none)
+            if currentMusic == .none { custom.stop() } else { custom.playIfIdle() }
+        } else {
+            custom.stop()
+            synth.setMusic(currentMusic)
+        }
     }
 
     func play(_ s: SFX, volume: Float = 1, pan: Float = 0, pitch: Float = 1) {
@@ -50,7 +73,7 @@ final class AudioEngine {
     func music(_ m: MusicTrack) {
         guard m != currentMusic else { return }
         currentMusic = m
-        synth.setMusic(m)
+        routeMusic()
     }
 
     func setEngine(_ i: Int, speed: Float, boost: Bool, volume: Float, pan: Float) {
@@ -69,5 +92,8 @@ final class AudioEngine {
         synth.crackle = crackle
     }
 
-    func duckMusic(_ amount: Float) { synth.musicDuck = amount }
+    func duckMusic(_ amount: Float) {
+        synth.musicDuck = amount
+        custom.duck = amount
+    }
 }

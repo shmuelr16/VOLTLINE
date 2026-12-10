@@ -38,6 +38,10 @@ Graphics presets (Low, Medium, High, Ultra), frame rate cap, motion blur, FPS co
 master / music / effects volume, default camera and key bindings. Progress and settings are saved in
 `~/Library/Application Support/VOLTLINE/`.
 
+Your own music: Settings > OPEN MUSIC FOLDER opens `~/Library/Application Support/VOLTLINE/Music/`.
+Audio files you put there (mp3, m4a, aac, wav, aiff, caf, flac) play shuffled instead of the built-in
+songs while Settings > MUSIC is set to MY FILES. With an empty folder the built-in songs play.
+
 ## Build from source
 
 Requires Xcode 15 or later (Swift 5.9+), macOS 14+.
@@ -89,6 +93,10 @@ See `CLAUDE.md` for the architecture.
 רמות גרפיקה (Low, Medium, High, Ultra), הגבלת קצב פריימים, טשטוש תנועה, מונה FPS, מסך מלא, עוצמת קול
 כללית / מוזיקה / אפקטים, מצלמת ברירת מחדל ומקשים. ההתקדמות וההגדרות נשמרות ב־
 `~/Library/Application Support/VOLTLINE/`.
+
+מוזיקה משלך: הגדרות > OPEN MUSIC FOLDER פותח את `~/Library/Application Support/VOLTLINE/Music/`.
+קבצי שמע שתשים שם (mp3, m4a, aac, wav, aiff, caf, flac) מתנגנים בסדר אקראי במקום השירים המובנים,
+כל עוד הגדרות > MUSIC על MY FILES. כשהתיקייה ריקה מתנגנים השירים המובנים.
 
 ## בנייה מקוד המקור
 

@@ -116,6 +116,15 @@ final class AppModel: ObservableObject {
 
     private func applyAudio() {
         AudioEngine.shared.setVolumes(master: settings.masterVolume, music: settings.musicVolume, sfx: settings.sfxVolume)
+        AudioEngine.shared.setMusicSource(custom: settings.customMusic)
+    }
+
+    private func musicSourceItem(_ s: GameSettings) -> MenuItem {
+        let n = CustomMusicPlayer.tracks().count
+        let value = s.customMusic ? (n > 0 ? "MY FILES (\(n))" : "MY FILES (FOLDER EMPTY)") : "BUILT-IN"
+        let detail = s.customMusic && n == 0 ? "FOLDER IS EMPTY: THE BUILT-IN SONGS PLAY" : "YOUR FILES OR THE BUILT-IN SYNTH SONGS"
+        return MenuItem(id: "musicsrc", title: "MUSIC", value: value, detail: detail,
+                        onAdjust: { [unowned self] _ in updateSettings { $0.customMusic.toggle() }; applyAudio() })
     }
 
     func showToast(_ s: String) {
@@ -516,6 +525,12 @@ final class AppModel: ObservableObject {
                          updateSettings { $0.sfxVolume = max(0, min(1, $0.sfxVolume + Float(d) * 0.1)) }
                          applyAudio()
                          AudioEngine.shared.play(.pickup, volume: 0.6)
+                     }),
+            musicSourceItem(s),
+            MenuItem(id: "musicdir", title: "OPEN MUSIC FOLDER", detail: "PUT YOUR OWN MP3 / M4A / WAV / FLAC FILES HERE",
+                     isAction: true, onConfirm: {
+                         CustomMusicPlayer.ensureFolder()
+                         NSWorkspace.shared.open(CustomMusicPlayer.folder)
                      }),
             MenuItem(id: "camera", title: "DEFAULT CAMERA", value: s.camera.title,
                      onAdjust: { [unowned self] d in updateSettings { $0.camera = cycle(CameraMode.allCases, $0.camera, d) } }),

@@ -104,6 +104,8 @@ public struct GameSettings: Codable {
     public var lastArena: ArenaKind = .grid
     public var lastTrack: TrackKind = .vaultLoop
     public var versusRace = false
+    /// Play the player's own files from the music folder (when it has any) instead of the built-in songs.
+    public var customMusic = true
 
     public init() {}
 
@@ -129,6 +131,7 @@ public struct GameSettings: Codable {
         lastArena = (try? c.decodeIfPresent(ArenaKind.self, forKey: .lastArena)) ?? d.lastArena
         lastTrack = (try? c.decodeIfPresent(TrackKind.self, forKey: .lastTrack)) ?? d.lastTrack
         versusRace = (try? c.decodeIfPresent(Bool.self, forKey: .versusRace)) ?? d.versusRace
+        customMusic = (try? c.decodeIfPresent(Bool.self, forKey: .customMusic)) ?? d.customMusic
     }
 }
 
