@@ -3,21 +3,23 @@ import Foundation
 public enum GraphicsPreset: String, Codable, CaseIterable {
     case low, medium, high, ultra
     public var title: String { rawValue.uppercased() }
-    /// Internal render resolution relative to the window's backing pixels.
+    /// 3D render resolution relative to the window's backing (Retina) pixels.
+    /// The SwiftUI interface stays at full resolution; only the 3D layer is scaled.
     public var renderScale: Float {
         switch self {
-        case .low: return 0.5
-        case .medium: return 0.67
-        case .high: return 0.85
+        case .low: return 0.4
+        case .medium: return 0.5
+        case .high: return 0.75
         case .ultra: return 1.0
         }
     }
+    /// Floor reflection resolution relative to the 3D render resolution.
     public var reflectionScale: Float {
         switch self {
-        case .low: return 0.25
-        case .medium: return 0.35
-        case .high: return 0.5
-        case .ultra: return 0.5
+        case .low: return 0.4
+        case .medium: return 0.5
+        case .high: return 0.55
+        case .ultra: return 0.65
         }
     }
     public var rainCount: Int {
