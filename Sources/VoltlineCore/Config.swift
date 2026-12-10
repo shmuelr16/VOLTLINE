@@ -44,17 +44,23 @@ public enum ArenaKind: String, Codable, CaseIterable {
 }
 
 public enum TrackKind: String, Codable, CaseIterable {
-    case vaultLoop, cacheRun
+    case vaultLoop, cacheRun, neonOval, skylineSprint, serpent
     public var title: String {
         switch self {
         case .vaultLoop: return "VAULT LOOP"
         case .cacheRun: return "CACHE RUN"
+        case .neonOval: return "NEON OVAL"
+        case .skylineSprint: return "SKYLINE SPRINT"
+        case .serpent: return "SERPENT"
         }
     }
     public var subtitle: String {
         switch self {
         case .vaultLoop: return "Fast sweepers around the core district."
         case .cacheRun: return "Tight switchbacks through the cache blocks."
+        case .neonOval: return "Flat-out superspeedway. Draft, then slingshot past."
+        case .skylineSprint: return "Long straights, hairpins at both ends, a chicane."
+        case .serpent: return "Flowing esses along the data river."
         }
     }
 }

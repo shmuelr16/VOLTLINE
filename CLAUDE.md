@@ -18,6 +18,16 @@ No SceneKit, no web views, no external assets: meshes, textures, music and sound
 The Metal offline compiler is not required: shaders live in `Render/ShaderSource.swift` as a string and are
 compiled at startup with `makeLibrary(source:)`.
 
+## Release
+
+- `scripts/package_release.sh`: universal build into `dist/VOLTLINE-macOS.dmg`, `.zip` and `SHA256SUMS.txt`
+  (fails unless the binary has both arm64 and x86_64). Upload them to a GitHub release with these exact names:
+  the README links to `releases/latest/download/VOLTLINE-macOS.dmg`.
+- README art lives in `docs/`: screenshots come from `--selftest --shots` with `VOLTLINE_PRESET=ultra`;
+  `swift Tools/make_brand.swift <icon-1024.png> <screenshot.png> docs` regenerates `logo.png` and
+  `social-preview.png` (icon PNG from `swift Tools/make_icon.swift <dir>.iconset`).
+- CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` on macOS.
+
 ## Layout
 
 ```

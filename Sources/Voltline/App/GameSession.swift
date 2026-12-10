@@ -709,7 +709,7 @@ final class GameSession {
                        alive: $0.alive, isHuman: $0.isHuman)
         }
         if world.mode.isRace {
-            hud.roundText = settings.mode == .race(.vaultLoop) ? TrackKind.vaultLoop.title : TrackKind.cacheRun.title
+            hud.roundText = world.track?.kind.title ?? "RACE"
         } else {
             hud.roundText = "ROUND \(match.round + 1)  •  FIRST TO \(settings.roundsToWin)"
         }

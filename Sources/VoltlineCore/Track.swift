@@ -24,6 +24,22 @@ public final class Track {
             return [Vec2(0, -120), Vec2(120, -130), Vec2(170, -70), Vec2(110, -20), Vec2(150, 50),
                     Vec2(220, 90), Vec2(180, 170), Vec2(60, 160), Vec2(0, 90), Vec2(-70, 150),
                     Vec2(-170, 150), Vec2(-200, 60), Vec2(-120, 0), Vec2(-190, -70), Vec2(-130, -140)]
+        case .neonOval:
+            return (0..<14).map { k in
+                let a = -Float.pi / 2 + Float(k) / 14 * 2 * .pi
+                return Vec2(cosf(a) * 340, sinf(a) * 175)
+            }
+        case .skylineSprint:
+            return [Vec2(0, -95), Vec2(200, -100), Vec2(360, -90), Vec2(445, -20), Vec2(430, 70), Vec2(330, 110),
+                    Vec2(170, 100), Vec2(80, 100), Vec2(20, 150), Vec2(-40, 100), Vec2(-170, 100), Vec2(-330, 110),
+                    Vec2(-430, 70), Vec2(-445, -20), Vec2(-360, -90), Vec2(-200, -100)]
+        case .serpent:
+            var p: [Vec2] = []
+            for k in 0...7 { p.append(Vec2(-315 + Float(k) * 90, -115 + (k % 2 == 0 ? -30 : 30))) }
+            p.append(Vec2(430, 0))
+            for k in 0...7 { p.append(Vec2(315 - Float(k) * 90, 125 + (k % 2 == 0 ? 30 : -30))) }
+            p.append(Vec2(-430, 0))
+            return p
         }
     }
 

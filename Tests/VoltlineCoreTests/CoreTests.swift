@@ -107,6 +107,21 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(w.bikes.allSatisfy { $0.pos.y >= -0.01 && $0.pos.y < 20 })
     }
 
+    func testTracksDoNotTouchThemselves() {
+        for kind in TrackKind.allCases {
+            let t = Track(kind: kind)
+            var minGap = Float.infinity
+            for i in stride(from: 0, to: t.pts.count, by: 2) {
+                for j in stride(from: i + 2, to: t.pts.count, by: 2) {
+                    let along = abs(t.cum[i] - t.cum[j])
+                    guard min(along, t.length - along) > 90 else { continue }
+                    minGap = min(minGap, simd_distance(t.pts[i], t.pts[j]))
+                }
+            }
+            XCTAssertGreaterThan(minGap, t.halfWidth * 2 + 4, "\(kind): track parts too close (\(minGap) m)")
+        }
+    }
+
     func testRaceLapsAndFinish() {
         for kind in TrackKind.allCases {
             let s = MatchSettings(mode: .race(kind), difficulty: .hard, rivals: 3, humans: 0, laps: 1, seed: 3)
