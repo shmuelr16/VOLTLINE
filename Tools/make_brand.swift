@@ -1,6 +1,7 @@
 // Generates the README logo banner and the social preview image.
 // Usage: swift Tools/make_brand.swift <icon-1024.png> <background-screenshot.png> <output-dir>
-// Writes <output-dir>/logo.png (1600x400) and <output-dir>/social-preview.png (1280x640).
+// Writes <output-dir>/logo.png (1600x400) and <output-dir>/social-neon.png (1280x640, a neon alternative;
+// the GitHub social preview itself comes from make_social_card.swift).
 import AppKit
 import CoreGraphics
 
@@ -163,4 +164,4 @@ let social = canvas(1280, 640) { ctx in
     spaced(ctx, "NATIVE macOS  ·  SWIFT + METAL  ·  APPLE SILICON & INTEL", at: CGPoint(x: 74, y: 70), size: 22,
            color: cyan, kern: 3)
 }
-save(social, "social-preview.png")
+save(social, "social-neon.png")

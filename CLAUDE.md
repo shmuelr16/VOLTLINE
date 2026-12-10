@@ -24,8 +24,11 @@ compiled at startup with `makeLibrary(source:)`.
   (fails unless the binary has both arm64 and x86_64). Upload them to a GitHub release with these exact names:
   the README links to `releases/latest/download/VOLTLINE-macOS.dmg`.
 - README art lives in `docs/`: screenshots come from `--selftest --shots` with `VOLTLINE_PRESET=ultra`;
-  `swift Tools/make_brand.swift <icon-1024.png> <screenshot.png> docs` regenerates `logo.png` and
-  `social-preview.png` (icon PNG from `swift Tools/make_icon.swift <dir>.iconset`).
+  `swift Tools/make_brand.swift <icon-1024.png> <screenshot.png> docs` regenerates `logo.png`
+  (icon PNG from `swift Tools/make_icon.swift <dir>.iconset`).
+- `docs/social-preview.png` (GitHub Settings > Social preview, must stay under 1 MB) is a GitHub-style repo card:
+  `swift Tools/make_social_card.swift <owner-avatar.png> <github-mark.svg> docs/social-preview.png`.
+  Its badges mirror the README badges: update both together.
 - CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` on macOS.
 
 ## Layout
