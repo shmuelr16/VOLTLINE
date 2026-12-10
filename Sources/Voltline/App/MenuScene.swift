@@ -74,7 +74,8 @@ final class MenuScene {
             if b.alive {
                 frame.bikes.append(makeBikeDraw(bikeId: BikeCatalog.all[b.id % BikeCatalog.all.count].id, pos: b.pos,
                                                 heading: b.visualHeading, pitch: b.pitch, lean: b.lean, spin: b.wheelSpin,
-                                                color: col, glow: b.boosting ? 5 : 3.5, id: b.id, arena: am))
+                                                color: col, glow: b.boosting ? 5 : 3.5, id: b.id, arena: am,
+                                                riderLean: b.riderLean, surge: b.surge))
                 frame.lights.append((am.transformPoint(b.pos + Vec3(0, 0.7, 0)), 1, col))
             }
             if world.phase == .countdown { continue }

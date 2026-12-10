@@ -11,8 +11,9 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     private var litPipe: MTLRenderPipelineState!
     private var holoPipe: MTLRenderPipelineState!
+    private var litMorphPipe: MTLRenderPipelineState!
     private var glassPipe: MTLRenderPipelineState!
-    private struct VehicleMeshes { var body, head, glass, wheel: Mesh? }
+    private struct VehicleMeshes { var body, rider, head, glass, wheel: Mesh? }
     private var vehicleMeshes: [String: VehicleMeshes] = [:]
     private var signPipe: MTLRenderPipelineState!
     private var floorPipe: MTLRenderPipelineState!
@@ -137,6 +138,7 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         litPipe = try make("lit_vs", "lit_fs", vertexDesc: vd)
         holoPipe = try make("lit_vs", "holo_fs", vertexDesc: vd, blend: 2)
+        litMorphPipe = try make("lit_morph_vs", "lit_fs", vertexDesc: vd)
         glassPipe = try make("lit_vs", "glass_fs", vertexDesc: vd, blend: 1)
         signPipe = try make("lit_vs", "sign_fs", vertexDesc: vd, blend: 2)
         floorPipe = try make("floor_vs", "floor_fs")
@@ -192,7 +194,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             let parts = VehicleDesign.design(for: spec.id).build()
             vehicleMeshes[spec.id] = VehicleMeshes(
                 body: Mesh(device: device, builder: parts.body, label: "\(spec.id).body"),
-                head: Mesh(device: device, builder: parts.head, label: "\(spec.id).head"),
+                rider: Mesh(device: device, poses: parts.riders, label: "\(spec.id).rider"),
+                head: Mesh(device: device, poses: parts.heads, label: "\(spec.id).head"),
                 glass: Mesh(device: device, builder: parts.glass, label: "\(spec.id).glass"),
                 wheel: Mesh(device: device, builder: parts.wheel, label: "\(spec.id).wheel"))
         }
@@ -340,15 +343,18 @@ final class Renderer: NSObject, MTKViewDelegate {
             cursor += n
         }
         var bikeOffsets: [(BikeDraw, Int)] = []
-        for b in frame.bikes where cursor + 1 + b.wheels.count <= instanceCapacity {
+        for b in frame.bikes where cursor + 2 + b.wheels.count <= instanceCapacity {
             let p: V4 = b.hologram ? V4(0, b.alpha, 0, 0) : V4(0, 0, 0, 0)
             let tint = V4(b.color.x, b.color.y, b.color.z, b.glow)
             instPtr[cursor] = InstanceData(model: b.model, tint: tint, params: p)
             for (k, w) in b.wheels.enumerated() {
                 instPtr[cursor + 1 + k] = InstanceData(model: w, tint: tint, params: p)
             }
+            // Rider slot: same model, pose weights in params.zw
+            instPtr[cursor + 1 + b.wheels.count] = InstanceData(model: b.model, tint: tint,
+                                                                params: V4(p.x, p.y, b.riderLean, b.surge))
             bikeOffsets.append((b, cursor))
-            cursor += 1 + b.wheels.count
+            cursor += 2 + b.wheels.count
         }
         // Trails
         let trailPtr = trailBuf.contents().bindMemory(to: TrailVertex.self, capacity: trailCapacity)
@@ -409,10 +415,25 @@ final class Renderer: NSObject, MTKViewDelegate {
             for (k, off, n) in offsets where k != .quad { drawMesh(k, buffer: instBuf, offset: off, count: n) }
             // In first person the rider's own helmet would enclose the camera; the reflection keeps it.
             let hideHead = reflection ? -1 : v.firstPerson
-            func drawVehicle(_ b: BikeDraw, _ off: Int) {
+            func drawRiderPart(_ mesh: Mesh?, offset: Int, morph: Bool) {
+                guard let m = mesh else { return }
+                if morph, let mb = m.morphBuffer {
+                    enc.setRenderPipelineState(litMorphPipe)
+                    enc.setVertexBuffer(mb, offset: 0, index: 4)
+                    var n = UInt32(m.vertexCount)
+                    enc.setVertexBytes(&n, length: 4, index: 5)
+                    drawMesh(m, buffer: instBuf, offset: offset, count: 1)
+                    enc.setRenderPipelineState(litPipe)
+                } else {
+                    drawMesh(m, buffer: instBuf, offset: offset, count: 1)
+                }
+            }
+            func drawVehicle(_ b: BikeDraw, _ off: Int, morph: Bool = true) {
                 guard let vm = vehicleMeshes[b.vehicle] else { return }
                 drawMesh(vm.body, buffer: instBuf, offset: off, count: 1)
-                if b.id != hideHead { drawMesh(vm.head, buffer: instBuf, offset: off, count: 1) }
+                let riderSlot = off + 1 + b.wheels.count
+                drawRiderPart(vm.rider, offset: riderSlot, morph: morph)
+                if b.id != hideHead { drawRiderPart(vm.head, offset: riderSlot, morph: morph) }
                 drawMesh(vm.wheel, buffer: instBuf, offset: off + 1, count: b.wheels.count)
             }
             for (b, off) in bikeOffsets where !b.hologram { drawVehicle(b, off) }
@@ -449,7 +470,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             let ghosts = bikeOffsets.filter { $0.0.hologram }
             if !ghosts.isEmpty {
                 enc.setRenderPipelineState(holoPipe)
-                for (b, off) in ghosts { drawVehicle(b, off) }
+                for (b, off) in ghosts { drawVehicle(b, off, morph: false) }
             }
             if let e = env, let sb = e.signs, e.signCount > 0, let atlas = signAtlas {
                 enc.setRenderPipelineState(signPipe)

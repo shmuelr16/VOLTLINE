@@ -98,6 +98,37 @@ vertex LitOut lit_vs(VSIn in [[stage_in]],
     return o;
 }
 
+// Rider poses: params.z = signed lean (right target 0, left target 1), params.w = tuck (target 2, may be negative).
+vertex LitOut lit_morph_vs(VSIn in [[stage_in]],
+                           const device Instance* inst [[buffer(1)]],
+                           constant FrameUniforms& U [[buffer(2)]],
+                           const device float* M [[buffer(4)]],
+                           constant uint& count [[buffer(5)]],
+                           uint vid [[vertex_id]],
+                           uint iid [[instance_id]]) {
+    Instance I = inst[iid];
+    float wr = max(I.params.z, 0.0), wl = max(-I.params.z, 0.0), wt = I.params.w;
+    uint a = vid * 6, s = count * 6;
+    float3 pR = float3(M[a], M[a + 1], M[a + 2]), nR = float3(M[a + 3], M[a + 4], M[a + 5]);
+    float3 pL = float3(M[s + a], M[s + a + 1], M[s + a + 2]), nL = float3(M[s + a + 3], M[s + a + 4], M[s + a + 5]);
+    float3 pT = float3(M[2 * s + a], M[2 * s + a + 1], M[2 * s + a + 2]);
+    float3 nT = float3(M[2 * s + a + 3], M[2 * s + a + 4], M[2 * s + a + 5]);
+    float3 p = in.position + wr * (pR - in.position) + wl * (pL - in.position) + wt * (pT - in.position);
+    float3 n = in.normal + wr * (nR - in.normal) + wl * (nL - in.normal) + wt * (nT - in.normal);
+    float4 wp = I.model * float4(p, 1.0);
+    LitOut o;
+    o.position = U.viewProj * wp;
+    o.worldPos = wp.xyz;
+    o.normal = normalize((I.model * float4(n, 0.0)).xyz);
+    o.color = in.color;
+    o.glow = in.glow;
+    o.localPos = p;
+    o.scale = float3(length(I.model[0].xyz), length(I.model[1].xyz), length(I.model[2].xyz));
+    o.tint = I.tint;
+    o.params = float4(I.params.xy, 0, 0);
+    return o;
+}
+
 float edgeAmount(float3 lp, float3 scale, float width) {
     float3 d = scale * 0.5 - abs(lp * scale);
     float e = min(min(max(d.x, d.y), max(d.y, d.z)), max(d.x, d.z));

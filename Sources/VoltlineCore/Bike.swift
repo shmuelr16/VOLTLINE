@@ -77,6 +77,12 @@ public final class Bike {
     public var braking = false
     public var steer: Float = 0
     public var lean: Float = 0
+    /// Visual only: rider body lean into the turn (-1 left ... 1 right), lags the vehicle a little.
+    public var riderLean: Float = 0
+    /// Visual only: 1 = full boost (rider tucks, nose lifts), negative = braking.
+    public var surge: Float = 0
+    /// Slipstream strength 0...1 while riding close behind another vehicle.
+    public var draft: Float = 0
     public var visualHeading: Float
     public var wheelSpin: Float = 0
     public var turnCooldown: Float = 0

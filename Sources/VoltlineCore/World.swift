@@ -229,12 +229,35 @@ public final class World {
         arena?.appendHazards(time: time, into: &walls)
     }
 
+    /// Human riders get a small top speed edge so rivals can be caught and passed.
+    public static let humanEdge: Float = 1.08
+
+    /// Slipstream 0...1: strongest right behind another vehicle going the same way.
+    private func slipstream(_ b: Bike) -> Float {
+        let f = b.forward2
+        let p = xz(b.pos)
+        var best: Float = 0
+        for o in bikes where o.id != b.id && o.alive {
+            let d = xz(o.pos) - p
+            let ahead = simd_dot(d, f)
+            guard ahead > 1.5 && ahead < 20 else { continue }
+            let side = abs(simd_dot(d, Vec2(-f.y, f.x)))
+            guard side < 2.6, simd_dot(o.forward2, f) > 0.8 else { continue }
+            best = max(best, (1 - ahead / 20) * (1 - side / 2.6))
+        }
+        return saturate(best * 1.6)
+    }
+
     private func aiSpeedScale(_ b: Bike) -> Float {
         guard !b.isHuman, let c = ai[b.id] else { return 1 }
         var s = c.speedScale
+        // Rivals never out-run the fastest human vehicle on raw top speed.
+        if let ref = bikes.filter({ $0.isHuman }).map({ $0.spec.topSpeed }).max() {
+            s *= min(1, ref / b.spec.topSpeed)
+        }
         if mode.isRace, let t = track, let lead = bikes.first(where: { $0.isHuman }) {
             let gap = b.race.score(trackLength: t.length) - lead.race.score(trackLength: t.length)
-            if gap > 150 { s *= 0.95 } else if gap < -150 { s *= 1.05 }
+            if gap > 40 { s *= 0.93 } else if gap < -150 { s *= 1.03 }
         }
         return s
     }
@@ -253,7 +276,7 @@ public final class World {
                 let dirn = b.turnQueue.removeFirst()
                 b.heading = wrapAngle(b.heading + Float(dirn) * .pi / 2)
                 b.turnCooldown = 0.07
-                b.lean = Float(dirn) * 0.55
+                b.lean = Float(dirn) * 0.62
                 b.stats.turns += 1
                 turnedNow = true
                 events.append(.turn(bike: b.id))
@@ -274,19 +297,28 @@ public final class World {
             b.energy = max(0, b.energy - b.spec.boostDrain * dt)
             b.stats.boostTime += dt
         } else {
-            b.energy = min(1, b.energy + (mode.isRace ? 0.08 : 0.025) * dt)
+            b.energy = min(1, b.energy + (mode.isRace ? 0.12 : 0.05) * dt)
         }
+        b.draft += (slipstream(b) - b.draft) * min(1, dt * 6)
+        b.energy = min(1, b.energy + 0.22 * b.draft * dt)
         b.braking = inp.brake
-        var target = b.spec.topSpeed * aiSpeedScale(b)
-        if b.boosting { target *= b.spec.boostMultiplier }
+        var target = b.spec.topSpeed * aiSpeedScale(b) * (b.isHuman ? World.humanEdge : 1)
+        if b.boosting { target *= 1 + (b.spec.boostMultiplier - 1) * 1.35 }
+        target *= 1 + 0.18 * b.draft
         if b.braking { target *= 0.5 }
         if phase == .over && mode.isRace && b.race.finished { target *= 0.6 }
-        let acc: Float = target > b.speed ? b.spec.accel : 28
+        var acc: Float = target > b.speed ? b.spec.accel * (b.isHuman ? 1.3 : 1) : 28
+        if b.boosting && target > b.speed { acc *= 1.8 }
         b.speed += clampf(target - b.speed, -acc * dt, acc * dt)
 
         // Visual smoothing
-        let leanTarget: Float = classic ? 0 : b.steer * 0.45
-        b.lean += (leanTarget - b.lean) * min(1, dt * (classic ? 5 : 7))
+        let leanTarget: Float = classic ? 0 : b.steer * 0.6 * saturate(b.speed / 18)
+        b.lean += (leanTarget - b.lean) * min(1, dt * (classic ? 3.2 : 7))
+        let speedK = saturate(b.speed / 18)
+        let bodyTarget = classic ? clampf(b.lean / 0.55, -1, 1) : b.steer * speedK
+        b.riderLean += (bodyTarget - b.riderLean) * min(1, dt * 5)
+        let surgeTarget: Float = b.boosting ? 1 : (b.braking ? -0.7 : 0)
+        b.surge += (surgeTarget - b.surge) * min(1, dt * 4)
         b.visualHeading += wrapAngle(b.heading - b.visualHeading) * min(1, dt * (classic ? 16 : 30))
         b.wheelSpin += b.speed * dt / 0.6
 

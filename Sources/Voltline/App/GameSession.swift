@@ -40,28 +40,52 @@ struct MatchResult {
     var settings: MatchSettings
 }
 
+/// Body-space transform of a vehicle: bikes lean into turns, cars roll outward; boost lifts the nose
+/// (pivot on the rear wheels), braking dives it (pivot on the front wheels).
+func vehicleMatrix(_ d: VehicleDesign, pos: Vec3, heading: Float, pitch: Float, lean: Float, surge: Float) -> Mat4 {
+    let roll = d.kind == .car ? -lean * 0.11 : lean
+    var m = bikeMatrix(pos: pos, heading: heading, pitch: pitch, lean: roll)
+    if surge != 0 {
+        let half = d.wheels.map { abs($0.x) }.max() ?? 1
+        let px = surge > 0 ? -half : half
+        let tilt = surge * (d.kind == .car ? 0.022 : 0.04)
+        m = m * Mat4.translation(Vec3(px, 0, 0)) * Mat4.rotationZ(tilt) * Mat4.translation(Vec3(-px, 0, 0))
+    }
+    return m
+}
+
 func makeBikeDraw(bikeId: String, pos: Vec3, heading: Float, pitch: Float, lean: Float, spin: Float,
-                  color: Vec3, glow: Float, id: Int, arena: Mat4, hologram: Bool = false, alpha: Float = 1) -> BikeDraw {
+                  color: Vec3, glow: Float, id: Int, arena: Mat4, hologram: Bool = false, alpha: Float = 1,
+                  riderLean: Float = 0, surge: Float = 0) -> BikeDraw {
     let d = VehicleDesign.design(for: bikeId)
-    let m = arena * bikeMatrix(pos: pos, heading: heading, pitch: pitch, lean: lean)
+    let m = arena * vehicleMatrix(d, pos: pos, heading: heading, pitch: pitch, lean: lean, surge: surge)
     // The simulation spins wheels for a 0.6 m radius; scale to this vehicle's wheels.
     let s = spin * 0.6 / d.wheelRadius
     var wheels: [Mat4] = []
     for (k, c) in d.wheels.enumerated() {
         let mirror: Float = (d.kind == .car && c.z < 0) ? -1 : 1
         let rot = Mat4.rotationZ(-s * (1 + Float(k) * 0.013))
-        wheels.append(m * Mat4.translation(c) * rot * Mat4.scale(Vec3(d.wheelRadius, d.wheelRadius, d.wheelWidth * mirror)))
+        // Car front wheels steer with the turn.
+        let steer = (d.kind == .car && c.x > 0) ? Mat4.rotationY(-riderLean * 0.4) : Mat4.identity
+        wheels.append(m * Mat4.translation(c) * steer * rot * Mat4.scale(Vec3(d.wheelRadius, d.wheelRadius, d.wheelWidth * mirror)))
     }
     return BikeDraw(vehicle: d.id, model: m, wheels: wheels, color: color, glow: glow, id: id,
-                    hologram: hologram, alpha: alpha)
+                    hologram: hologram, alpha: alpha, riderLean: clampf(riderLean, -1, 1), surge: clampf(surge, -0.7, 1))
 }
 
-/// First-person camera for a vehicle: eye in the rider's helmet, looking slightly down the road.
-func firstPersonView(bikeId: String, pos: Vec3, heading: Float, pitch: Float, lean: Float, arena: Mat4) -> FirstPerson {
+/// First-person camera for a vehicle: eye in the rider's helmet, moving with the rider's pose,
+/// looking slightly down the road and into the turn.
+func firstPersonView(bikeId: String, pos: Vec3, heading: Float, pitch: Float, lean: Float, arena: Mat4,
+                     riderLean: Float = 0, surge: Float = 0) -> FirstPerson {
     let d = VehicleDesign.design(for: bikeId)
-    let m = arena * bikeMatrix(pos: pos, heading: heading, pitch: pitch, lean: lean)
-    let eye = m.transformPoint(d.eye)
-    let look = d.kind == .car ? Vec3(1, -0.08, 0) : Vec3(1, -0.34, 0)
+    let m = arena * vehicleMatrix(d, pos: pos, heading: heading, pitch: pitch, lean: lean, surge: surge)
+    let rl = clampf(riderLean, -1, 1), su = clampf(surge, -0.7, 1)
+    var eyeL = d.eyes[0]
+    eyeL += (d.eyes[1] - d.eyes[0]) * max(rl, 0) + (d.eyes[2] - d.eyes[0]) * max(-rl, 0) + (d.eyes[3] - d.eyes[0]) * su
+    let eye = m.transformPoint(eyeL)
+    let yaw = rl * d.headTurn * 0.6
+    let down: Float = d.kind == .car ? -0.08 : -0.34 + max(su, 0) * 0.1
+    let look = Vec3(cosf(yaw), down, sinf(yaw))
     let target = eye + simd_normalize(m.transformDir(look)) * 10
     return FirstPerson(eye: eye, target: target, up: simd_normalize(m.transformDir(Vec3(0, 1, 0))),
                        fov: d.kind == .car ? 62 : 76)
@@ -420,10 +444,12 @@ final class GameSession {
             var alive = b.alive
             var pos = b.pos, heading = b.visualHeading, lean = b.lean, pitch = b.pitch, spin = b.wheelSpin
             var boosting = b.boosting
+            var riderLean = b.riderLean, surge = b.surge
             if replaying && i < snaps.count {
                 let s = snaps[i]
                 alive = s.alive
                 pos = s.pos; heading = s.heading; lean = s.lean; pitch = s.pitch; spin = s.wheelSpin; boosting = s.boosting
+                riderLean = s.riderLean; surge = s.surge
                 if !b.alive && b.deathTime <= replayT && !replayDerezzed.contains(b.id) {
                     replayDerezzed.insert(b.id)
                     let wp = arenaM.transformPoint(b.deathPos)
@@ -433,7 +459,8 @@ final class GameSession {
             }
             if alive {
                 frame.bikes.append(makeBikeDraw(bikeId: b.spec.id, pos: pos, heading: heading, pitch: pitch, lean: lean,
-                                                spin: spin, color: col, glow: boosting ? 5.5 : 3.6, id: b.id, arena: arenaM))
+                                                spin: spin, color: col, glow: boosting ? 5.5 : 3.6, id: b.id, arena: arenaM,
+                                                riderLean: riderLean, surge: surge))
                 let wp = arenaM.transformPoint(pos + Vec3(0, 0.7, 0))
                 frame.lights.append((wp, boosting ? 1.6 : 1.0, col))
             }
@@ -563,7 +590,7 @@ final class GameSession {
                 let focus = cameraTarget(for: i)
                 let b = world.bikes[focus]
                 let fp = b.alive ? firstPersonView(bikeId: b.spec.id, pos: b.pos, heading: b.visualHeading, pitch: b.pitch,
-                                                   lean: b.lean, arena: arenaM) : nil
+                                                   lean: b.lean, arena: arenaM, riderLean: b.riderLean, surge: b.surge) : nil
                 cams[i].update(pos: b.alive ? b.pos : b.deathPos, heading: b.visualHeading, speed: b.alive ? b.speed : 0,
                                boosting: b.boosting, lean: b.lean, pitch: b.pitch, arena: arenaM, dt: dt,
                                topSpeed: b.spec.topSpeed, size: b.spec.kind == .car ? 1.3 : 1, firstPerson: fp)

@@ -104,14 +104,16 @@ enum SelfTest {
                                       ("wraith", Vec3(-2.8, 1.5, 2.2), Vec3(0, 1.0, 0)),
                                       ("phantom", Vec3(0.9, 2.3, 2.2), Vec3(-0.3, 0.8, 0)),
                                       ("monolith", Vec3(4.2, 1.6, 3.4), Vec3(0, 0.7, 0))] {
-                renderTimed("closeup-\(id)") {
+                for (tag, lean, rl, su) in [("", Float(0), Float(0), Float(0)), ("-turn", 0.5, 1, 0), ("-boost", 0, 0, 1)] {
+                renderTimed("closeup-\(id)\(tag)") {
                     frame.environment = env(.menu)
                     frame.hasArena = false
                     let col = Palette.rgb(0)
-                    frame.bikes.append(makeBikeDraw(bikeId: id, pos: Vec3(0, 0, 0), heading: 0, pitch: 0, lean: 0, spin: 0,
-                                                    color: col, glow: 3.5, id: 1, arena: .identity))
+                    frame.bikes.append(makeBikeDraw(bikeId: id, pos: Vec3(0, 0, 0), heading: 0, pitch: 0, lean: lean, spin: 0,
+                                                    color: col, glow: 3.5, id: 1, arena: .identity, riderLean: rl, surge: su))
                     frame.lights.append((Vec3(0, 1, 0), 1.2, col))
                     frame.views.append(CameraView(eye: eye, target: target, fov: 0.8, viewport: V4(0, 0, 1, 1)))
+                }
                 }
             }
         }

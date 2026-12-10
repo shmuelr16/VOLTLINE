@@ -39,13 +39,13 @@ public final class AIController {
         switch difficulty {
         case .easy:
             p = Params(think: 0.28, look: 45, aggression: 0.08, flood: false, floodLimit: 200, noise: 0.22,
-                       reaction: 0.2, reactTime: 0.38, boostSkill: 0.15, speedScale: 0.9)
+                       reaction: 0.2, reactTime: 0.38, boostSkill: 0.15, speedScale: 0.82)
         case .normal:
             p = Params(think: 0.14, look: 70, aggression: 0.3, flood: true, floodLimit: 350, noise: 0.08,
-                       reaction: 0.08, reactTime: 0.3, boostSkill: 0.5, speedScale: 0.96)
+                       reaction: 0.08, reactTime: 0.3, boostSkill: 0.5, speedScale: 0.9)
         case .hard:
             p = Params(think: 0.06, look: 95, aggression: 0.6, flood: true, floodLimit: 600, noise: 0.02,
-                       reaction: 0.02, reactTime: 0.24, boostSkill: 0.9, speedScale: 1.0)
+                       reaction: 0.02, reactTime: 0.24, boostSkill: 0.9, speedScale: 0.96)
         }
     }
 

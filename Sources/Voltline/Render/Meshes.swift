@@ -13,6 +13,28 @@ final class Mesh {
     let vertexBuffer: MTLBuffer
     let indexBuffer: MTLBuffer
     let indexCount: Int
+    let vertexCount: Int
+    /// Optional morph targets: position + normal (6 floats) per vertex, one block per target, same topology.
+    private(set) var morphBuffer: MTLBuffer?
+
+    /// Mesh whose first pose is `poses[0]`; the rest become GPU morph targets (skipped if topology differs).
+    convenience init?(device: MTLDevice, poses: [MeshBuilder], label: String) {
+        guard let base = poses.first else { return nil }
+        self.init(device: device, builder: base, label: label)
+        let rest = poses.dropFirst()
+        guard !rest.isEmpty, rest.allSatisfy({ $0.vertices.count == vertexCount }) else {
+            if !rest.isEmpty { NSLog("VOLTLINE: morph targets of %@ differ in topology; pose blending off", label) }
+            return
+        }
+        var data: [Float] = []
+        data.reserveCapacity(vertexCount * 6 * rest.count)
+        for m in rest {
+            for v in m.vertices {
+                data += [v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y, v.normal.z]
+            }
+        }
+        morphBuffer = device.makeBuffer(bytes: data, length: data.count * MemoryLayout<Float>.stride)
+    }
 
     init?(device: MTLDevice, builder: MeshBuilder, label: String) {
         guard !builder.vertices.isEmpty,
@@ -23,6 +45,7 @@ final class Mesh {
         vertexBuffer = vb
         indexBuffer = ib
         indexCount = builder.indices.count
+        vertexCount = builder.vertices.count
     }
 }
 

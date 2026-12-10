@@ -86,6 +86,9 @@ struct BikeDraw {
     var id: Int
     var hologram: Bool = false
     var alpha: Float = 1
+    /// Rider pose blend: signed lean into the turn and boost tuck (negative = sitting up under braking).
+    var riderLean: Float = 0
+    var surge: Float = 0
 }
 
 /// Everything the renderer needs for one frame. Filled by the game session or menu.

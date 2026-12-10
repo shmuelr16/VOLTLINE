@@ -5,6 +5,8 @@ public struct BikeSnap {
     public var pos: Vec3 = .zero
     public var heading: Float = 0
     public var lean: Float = 0
+    public var riderLean: Float = 0
+    public var surge: Float = 0
     public var pitch: Float = 0
     public var speed: Float = 0
     public var wheelSpin: Float = 0
@@ -47,6 +49,8 @@ public final class ReplayRecorder {
             s.pos = b.pos
             s.heading = b.visualHeading
             s.lean = b.lean
+            s.riderLean = b.riderLean
+            s.surge = b.surge
             s.pitch = b.pitch
             s.speed = b.speed
             s.wheelSpin = b.wheelSpin
@@ -78,6 +82,8 @@ public final class ReplayRecorder {
                 s.pos = a.pos + (c.pos - a.pos) * f
                 s.heading = a.heading + wrapAngle(c.heading - a.heading) * f
                 s.lean = a.lean + (c.lean - a.lean) * f
+                s.riderLean = a.riderLean + (c.riderLean - a.riderLean) * f
+                s.surge = a.surge + (c.surge - a.surge) * f
                 s.pitch = a.pitch + (c.pitch - a.pitch) * f
                 s.speed = a.speed + (c.speed - a.speed) * f
                 s.wheelSpin = a.wheelSpin + (c.wheelSpin - a.wheelSpin) * f

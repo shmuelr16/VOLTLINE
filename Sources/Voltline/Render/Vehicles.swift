@@ -20,10 +20,13 @@ enum Mat {
     static let white = Vec3(1, 1, 1)
 }
 
-/// Meshes of one vehicle. `head` is drawn separately so first-person views can hide it.
+/// Meshes of one vehicle. The rider and head come in `RiderPose.morphCount` poses with identical
+/// topology (neutral, lean right, lean left, tuck) that the GPU blends; the head is separate so
+/// first-person views can hide it.
 struct VehicleParts {
     var body = MeshBuilder()
-    var head = MeshBuilder()
+    var riders = (0..<RiderPose.morphCount).map { _ in MeshBuilder() }
+    var heads = (0..<RiderPose.morphCount).map { _ in MeshBuilder() }
     var glass = MeshBuilder()
     var wheel = MeshBuilder()
 }
@@ -35,8 +38,11 @@ struct VehicleDesign {
     var wheelWidth: Float
     /// Wheel centers in body space; wheels with z < 0 on cars are mirrored so rims face outward.
     var wheels: [Vec3]
-    /// First-person eye position in body space.
-    var eye: Vec3
+    /// First-person eye position in body space, one per rider pose (neutral, right, left, tuck).
+    var eyes: [Vec3]
+    var eye: Vec3 { eyes[0] }
+    /// Head yaw (radians) of the full lean poses; first-person views look into the turn by this much.
+    var headTurn: Float
     /// Distance from the origin back to the tail; light walls are drawn from there.
     var tail: Float
     var build: () -> VehicleParts
@@ -120,17 +126,44 @@ struct RiderPose {
     var shoulderHalf: Float = 0.19
     var gripAxis = Vec3(0, 0, 1)   // axis of the grip the right hand holds
     var lineGlow: Float = 1        // brightness of the suit light lines
+    /// Upper-body transform (pelvis, torso, shoulders, head). Hands and feet stay planted; arms and legs re-solve by IK.
+    var torso = Mat4.identity
+    var headTurn: Float = 0        // yaw toward +z (right)
+    var headPitch: Float = 0
+
+    static let morphCount = 4
+
+    /// Copy of this pose with the upper body rotated about `pivot` and shifted.
+    func moved(pivot: Vec3, roll: Float = 0, pitch: Float = 0, shift: Vec3 = .zero, headTurn: Float = 0, headPitch: Float = 0) -> RiderPose {
+        var p = self
+        p.torso = Mat4.translation(pivot + shift) * Mat4.rotationX(roll) * Mat4.rotationZ(pitch) * Mat4.translation(-pivot)
+        p.headTurn = headTurn
+        p.headPitch = headPitch
+        return p
+    }
+
+    /// Helmet center and its forward / up axes after the torso transform and head turn.
+    var headFrame: (center: Vec3, fwd: Vec3, up: Vec3) {
+        let lp = lookPitch + headPitch
+        var fwd = simd_normalize(torso.transformDir(Vec3(cosf(lp), sinf(lp), 0)))
+        let up = simd_normalize(torso.transformDir(Vec3(-sinf(lp), cosf(lp), 0)))
+        let right = simd_normalize(simd_cross(fwd, up))
+        fwd = simd_normalize(fwd * cosf(headTurn) + right * sinf(headTurn))
+        return (torso.transformPoint(head), fwd, up)
+    }
 }
 
 /// Armored rider: smooth suit, armor plates, light lines, full-face helmet with a mirrored visor.
 enum RiderBuilder {
     static func build(_ p: RiderPose, body b: MeshBuilder, head hb: MeshBuilder) {
         let cz = p.hip.z
-        let side = Vec3(0, 0, 1)
-        let spine = simd_normalize(p.chest - p.hip)
+        let T = p.torso
+        let hipP = T.transformPoint(p.hip), chestP = T.transformPoint(p.chest)
+        let side = simd_normalize(T.transformDir(Vec3(0, 0, 1)))
+        let spine = simd_normalize(chestP - hipP)
         let back = simd_normalize(simd_cross(side, spine))
-        let L = simd_distance(p.hip, p.chest)
-        func sp(_ t: Float) -> Vec3 { p.hip + spine * (L * t) }
+        let L = simd_distance(hipP, chestP)
+        func sp(_ t: Float) -> Vec3 { hipP + spine * (L * t) }
         func mirror(_ v: Vec3) -> Vec3 { Vec3(v.x, v.y, 2 * cz - v.z) }
         func mirrorDir(_ v: Vec3) -> Vec3 { Vec3(v.x, v.y, -v.z) }
         let line: Float = 0.011
@@ -140,7 +173,7 @@ enum RiderBuilder {
         b.sweep([Section(sp(-0.08), 0.15, 0.11), Section(sp(0.18), 0.165, 0.115), Section(sp(0.42), 0.15, 0.108),
                  Section(sp(0.72), 0.195, 0.128), Section(sp(0.93), 0.205, 0.118), Section(sp(1.1), 0.14, 0.08)],
                 exponent: 2.3, sides: 20, side: side, upHint: nil, color: Mat.suit, glow: 0)
-        b.ellipsoid(basis(spine, back, side, at: p.hip), radii: Vec3(0.13, 0.125, 0.17), color: Mat.suit, glow: 0)
+        b.ellipsoid(basis(spine, back, side, at: hipP), radii: Vec3(0.13, 0.125, 0.17), color: Mat.suit, glow: 0)
         // Chest and back armor
         b.ellipsoid(basis(spine, back, side, at: sp(0.76) - back * 0.015), radii: Vec3(0.17, 0.13, 0.195),
                     color: Mat.armor, glow: 0)
@@ -176,14 +209,14 @@ enum RiderBuilder {
         b.tube(belt, radius: [0.009], sides: 5, side: spine, color: Mat.white, glow: lg * 0.8)
 
         // Neck
-        let headDir = simd_normalize(p.head - p.chest)
-        b.tube([p.chest + spine * 0.02, p.head - headDir * 0.1], radius: [0.058, 0.05], sides: 12, side: side,
+        let hf = p.headFrame
+        let headDir = simd_normalize(hf.center - chestP)
+        b.tube([chestP + spine * 0.02, hf.center - headDir * 0.1], radius: [0.058, 0.05], sides: 12, side: side,
                color: Mat.suit, glow: 0)
 
         // Arms
-        let rShoulder = p.chest + side * p.shoulderHalf - spine * 0.04
         for s: Float in [1, -1] {
-            let sh = s > 0 ? rShoulder : mirror(rShoulder)
+            let sh = chestP + side * (s * p.shoulderHalf) - spine * 0.04
             let hand = s > 0 ? p.hand : mirror(p.hand)
             let hint = s > 0 ? p.elbowHint : mirrorDir(p.elbowHint)
             let outward = Vec3(0, 0, s)
@@ -215,9 +248,8 @@ enum RiderBuilder {
         }
 
         // Legs
-        let rHip = p.hip + side * 0.1 - spine * 0.02
         for s: Float in [1, -1] {
-            let hj = s > 0 ? rHip : mirror(rHip)
+            let hj = hipP + side * (s * 0.1) - spine * 0.02
             let foot = s > 0 ? p.foot : mirror(p.foot)
             let hint = s > 0 ? p.kneeHint : mirrorDir(p.kneeHint)
             let outward = Vec3(0, 0, s)
@@ -250,20 +282,20 @@ enum RiderBuilder {
         }
 
         // Helmet (separate mesh)
-        let fwd = Vec3(cosf(p.lookPitch), sinf(p.lookPitch), 0)
-        let up = Vec3(-fwd.y, fwd.x, 0)
-        let H = p.head
+        let fwd = hf.fwd, up = hf.up
+        let hside = simd_normalize(simd_cross(fwd, up))
+        let H = hf.center
         let hr = Vec3(0.155, 0.145, 0.128)
-        hb.ellipsoid(basis(fwd, up, side, at: H), radii: hr, segU: 26, segV: 16, color: Mat.helmet, glow: 0)
-        hb.ellipsoid(basis(fwd, up, side, at: H + fwd * 0.03 - up * 0.008), radii: Vec3(0.135, 0.078, 0.118),
+        hb.ellipsoid(basis(fwd, up, hside, at: H), radii: hr, segU: 26, segV: 16, color: Mat.helmet, glow: 0)
+        hb.ellipsoid(basis(fwd, up, hside, at: H + fwd * 0.03 - up * 0.008), radii: Vec3(0.135, 0.078, 0.118),
                      segU: 24, segV: 12, color: Mat.visor, glow: 0)
-        hb.ellipsoid(basis(fwd, up, side, at: H + fwd * 0.055 - up * 0.088), radii: Vec3(0.095, 0.05, 0.1),
+        hb.ellipsoid(basis(fwd, up, hside, at: H + fwd * 0.055 - up * 0.088), radii: Vec3(0.095, 0.05, 0.1),
                      segU: 16, segV: 8, color: Mat.helmet, glow: 0)
         // light ring around the helmet sides and back, crest along the top
         var ring: [Vec3] = []
         for k in 0...20 {
             let a = 1.05 + Float(k) / 20 * (2 * .pi - 2.1)
-            ring.append(H + fwd * (cosf(a) * hr.x * 1.03) + side * (sinf(a) * hr.z * 1.03) + up * 0.012)
+            ring.append(H + fwd * (cosf(a) * hr.x * 1.03) + hside * (sinf(a) * hr.z * 1.03) + up * 0.012)
         }
         hb.tube(ring, radius: [0.009], sides: 5, side: up, color: Mat.white, glow: 1)
         var crest: [Vec3] = []
@@ -271,7 +303,7 @@ enum RiderBuilder {
             let a = 0.9 + Float(k) / 12 * 2.3
             crest.append(H + fwd * (cosf(a) * hr.x * 1.035) + up * (sinf(a) * hr.y * 1.035))
         }
-        hb.tube(crest, radius: [0.01], sides: 5, side: side, color: Mat.white, glow: 1)
+        hb.tube(crest, radius: [0.01], sides: 5, side: hside, color: Mat.white, glow: 1)
     }
 
     /// Gloved hand closed around a grip: palm, wrapped fingers and a thumb.
@@ -464,13 +496,25 @@ struct BikeStyle {
 
 enum BikeFactory {
     static func design(id: String, style s: BikeStyle) -> VehicleDesign {
-        let pose = riderPose(s)
-        let fwd = Vec3(cosf(pose.lookPitch), sinf(pose.lookPitch), 0)
-        let eye = pose.head + fwd * 0.03 - Vec3(0, 0.02, 0)
+        let poses = riderPoses(s)
+        let eyes = poses.map { p -> Vec3 in
+            let f = p.headFrame
+            return f.center + f.fwd * 0.03 - f.up * 0.02
+        }
         let tail = s.base + s.R + s.shroud * 0.6
         return VehicleDesign(id: id, kind: .bike, wheelRadius: s.R, wheelWidth: s.tireW,
                              wheels: [Vec3(-s.base, s.R, 0), Vec3(s.base, s.R, 0)],
-                             eye: eye, tail: tail, build: { build(s, pose: pose) })
+                             eyes: eyes, headTurn: poses[1].headTurn, tail: tail, build: { build(s, poses: poses) })
+    }
+
+    /// Neutral, hang-off right, hang-off left, and boost tuck. The rider pivots on the seat.
+    static func riderPoses(_ s: BikeStyle) -> [RiderPose] {
+        let p = riderPose(s)
+        let pivot = Vec3(p.hip.x, p.hip.y - 0.12, 0)
+        return [p,
+                p.moved(pivot: pivot, roll: 0.24, shift: Vec3(0, -0.01, 0.075), headTurn: 0.34, headPitch: -0.04),
+                p.moved(pivot: pivot, roll: -0.24, shift: Vec3(0, -0.01, -0.075), headTurn: -0.34, headPitch: -0.04),
+                p.moved(pivot: pivot, pitch: -0.27, shift: Vec3(0.03, -0.02, 0), headPitch: 0.3)]
     }
 
     static func riderPose(_ s: BikeStyle) -> RiderPose {
@@ -507,7 +551,7 @@ enum BikeFactory {
         }
     }
 
-    static func build(_ s: BikeStyle, pose: RiderPose) -> VehicleParts {
+    static func build(_ s: BikeStyle, poses: [RiderPose]) -> VehicleParts {
         var parts = VehicleParts()
         let b = parts.body
         let front = Vec3(s.base, s.R, 0), rear = Vec3(-s.base, s.R, 0)
@@ -590,7 +634,7 @@ enum BikeFactory {
                           exponent: 2.2, sides: 16, arc: (0.12, .pi - 0.12), color: Mat.white, glow: 0)
 
         s.extras(b)
-        RiderBuilder.build(pose, body: b, head: parts.head)
+        for (k, pose) in poses.enumerated() { RiderBuilder.build(pose, body: parts.riders[k], head: parts.heads[k]) }
         parts.wheel = WheelFactory.hubless()
         return parts
     }
@@ -646,13 +690,26 @@ struct CarStyle {
 
 enum CarFactory {
     static func design(id: String, style s: CarStyle) -> VehicleDesign {
-        let pose = driverPose(s)
-        let eye = pose.head + Vec3(0.085, 0.01, 0)
+        let poses = driverPoses(s)
+        let eyes = poses.map { p -> Vec3 in
+            let f = p.headFrame
+            return f.center + f.fwd * 0.085 + f.up * 0.01
+        }
         let tail = -(s.body.last?.0 ?? -2.3)
         let wheels = [Vec3(s.axle, s.R, s.track), Vec3(s.axle, s.R, -s.track),
                       Vec3(-s.axle, s.R, s.track), Vec3(-s.axle, s.R, -s.track)]
         return VehicleDesign(id: id, kind: .car, wheelRadius: s.R, wheelWidth: s.tireW, wheels: wheels,
-                             eye: eye, tail: tail, build: { build(s, pose: pose) })
+                             eyes: eyes, headTurn: poses[1].headTurn, tail: tail, build: { build(s, poses: poses) })
+    }
+
+    /// Neutral, cornering right (pushed outward, looking into the turn), cornering left, pressed into the seat.
+    static func driverPoses(_ s: CarStyle) -> [RiderPose] {
+        let p = driverPose(s)
+        let pivot = p.hip
+        return [p,
+                p.moved(pivot: pivot, roll: -0.1, shift: Vec3(0, 0, -0.03), headTurn: 0.3, headPitch: 0),
+                p.moved(pivot: pivot, roll: 0.1, shift: Vec3(0, 0, 0.03), headTurn: -0.3, headPitch: 0),
+                p.moved(pivot: pivot, pitch: 0.07, shift: Vec3(-0.015, 0, 0), headPitch: -0.04)]
     }
 
     static func driverPose(_ s: CarStyle) -> RiderPose {
@@ -692,7 +749,7 @@ enum CarFactory {
         return sec.c + Vec3(0, sec.h * spow(sn, e) + sn * out, sec.w * spow(c, e) + c * out)
     }
 
-    static func build(_ s: CarStyle, pose: RiderPose) -> VehicleParts {
+    static func build(_ s: CarStyle, poses: [RiderPose]) -> VehicleParts {
         var parts = VehicleParts()
         let b = parts.body
         let n = s.exponent
@@ -791,7 +848,7 @@ enum CarFactory {
         }
 
         // Interior
-        let dz = pose.hip.z
+        let dz = poses[0].hip.z
         b.sweep((0...12).map { i -> Section in
             let z = -0.84 + Float(i) / 12 * 1.68
             return Section(Vec3(0.66, 0.7, z), 0.3, 0.11)
@@ -844,7 +901,7 @@ enum CarFactory {
         }
 
         s.extras(b, s)
-        RiderBuilder.build(pose, body: b, head: parts.head)
+        for (k, pose) in poses.enumerated() { RiderBuilder.build(pose, body: parts.riders[k], head: parts.heads[k]) }
         parts.wheel = WheelFactory.turbine()
         return parts
     }
