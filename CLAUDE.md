@@ -66,7 +66,7 @@ Sources/Voltline/            the app
 - Rider/driver and head meshes carry 3 GPU morph targets (lean right, lean left, tuck) built from
   `RiderPose.moved`; `lit_morph_vs` blends them from instance params.zw (`riderLean`, `surge`).
 - Speed balance: humans get `World.humanEdge`, rivals are capped to the best human top speed,
-  and riding close behind anyone gives slipstream (speed + energy).
+  and riding close behind anyone gives human riders slipstream (speed + energy); rivals do not draft.
 - Classic mode: 90° turns queued from key taps. Free mode: analog steering. Race always uses free steering.
 - Trails are lethal walls; a bike ignores the last 3 m of its own trail. `trailFade` 0 means permanent.
 - Graphics presets scale internal resolution, reflection resolution, rain count, bloom levels and city density.

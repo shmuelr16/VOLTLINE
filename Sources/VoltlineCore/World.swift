@@ -230,7 +230,7 @@ public final class World {
     }
 
     /// Human riders get a small top speed edge so rivals can be caught and passed.
-    public static let humanEdge: Float = 1.08
+    public static let humanEdge: Float = 1.3
 
     /// Slipstream 0...1: strongest right behind another vehicle going the same way.
     private func slipstream(_ b: Bike) -> Float {
@@ -300,14 +300,14 @@ public final class World {
             b.energy = min(1, b.energy + (mode.isRace ? 0.12 : 0.05) * dt)
         }
         b.draft += (slipstream(b) - b.draft) * min(1, dt * 6)
-        b.energy = min(1, b.energy + 0.22 * b.draft * dt)
+        if b.isHuman { b.energy = min(1, b.energy + 0.22 * b.draft * dt) }
         b.braking = inp.brake
         var target = b.spec.topSpeed * aiSpeedScale(b) * (b.isHuman ? World.humanEdge : 1)
         if b.boosting { target *= 1 + (b.spec.boostMultiplier - 1) * 1.35 }
-        target *= 1 + 0.18 * b.draft
+        if b.isHuman { target *= 1 + 0.18 * b.draft }   // rivals do not draft each other
         if b.braking { target *= 0.5 }
         if phase == .over && mode.isRace && b.race.finished { target *= 0.6 }
-        var acc: Float = target > b.speed ? b.spec.accel * (b.isHuman ? 1.3 : 1) : 28
+        var acc: Float = target > b.speed ? b.spec.accel * (b.isHuman ? 1.6 : 1) : 28
         if b.boosting && target > b.speed { acc *= 1.8 }
         b.speed += clampf(target - b.speed, -acc * dt, acc * dt)
 
