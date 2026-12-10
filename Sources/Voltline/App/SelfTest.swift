@@ -99,10 +99,28 @@ enum SelfTest {
                     frame.views.append(CameraView(eye: Vec3(0.5, 1.6, 7), target: Vec3(0, 0.7, -1), fov: 0.75, viewport: V4(0, 0, 1, 1)))
                 }
             }
+            // Close-ups of the riders and the car interior
+            for (id, eye, target) in [("vanta", Vec3(1.6, 2.1, 2.6), Vec3(0.1, 1.2, 0)),
+                                      ("wraith", Vec3(-2.8, 1.5, 2.2), Vec3(0, 1.0, 0)),
+                                      ("phantom", Vec3(0.9, 2.3, 2.2), Vec3(-0.3, 0.8, 0)),
+                                      ("monolith", Vec3(4.2, 1.6, 3.4), Vec3(0, 0.7, 0))] {
+                renderTimed("closeup-\(id)") {
+                    frame.environment = env(.menu)
+                    frame.hasArena = false
+                    let col = Palette.rgb(0)
+                    frame.bikes.append(makeBikeDraw(bikeId: id, pos: Vec3(0, 0, 0), heading: 0, pitch: 0, lean: 0, spin: 0,
+                                                    color: col, glow: 3.5, id: 1, arena: .identity))
+                    frame.lights.append((Vec3(0, 1, 0), 1.2, col))
+                    frame.views.append(CameraView(eye: eye, target: target, fov: 0.8, viewport: V4(0, 0, 1, 1)))
+                }
+            }
         }
 
         // Matches
-        struct Case { let name: String; let mode: GameMode; let humans: Int; let cam: CameraMode; let secs: Float; let control: ControlMode }
+        struct Case {
+            let name: String; let mode: GameMode; let humans: Int; let cam: CameraMode; let secs: Float; let control: ControlMode
+            var bike = "vanta"
+        }
         let cases: [Case] = [
             Case(name: "arena-grid", mode: .arena(.grid), humans: 1, cam: .chase, secs: 9, control: .classic),
             Case(name: "arena-stack", mode: .arena(.stack), humans: 1, cam: .chase, secs: 9, control: .free),
@@ -110,11 +128,14 @@ enum SelfTest {
             Case(name: "arena-collapse", mode: .arena(.collapse), humans: 1, cam: .chase, secs: 14, control: .classic),
             Case(name: "race-vaultloop", mode: .race(.vaultLoop), humans: 1, cam: .chase, secs: 12, control: .free),
             Case(name: "race-cacherun", mode: .race(.cacheRun), humans: 1, cam: .cockpit, secs: 12, control: .free),
-            Case(name: "split-arena", mode: .arena(.grid), humans: 2, cam: .chase, secs: 8, control: .free)
+            Case(name: "split-arena", mode: .arena(.grid), humans: 2, cam: .chase, secs: 8, control: .free),
+            Case(name: "fp-bike", mode: .arena(.grid), humans: 1, cam: .cockpit, secs: 6, control: .free, bike: "wraith"),
+            Case(name: "fp-car", mode: .race(.vaultLoop), humans: 1, cam: .cockpit, secs: 8, control: .free, bike: "phantom"),
+            Case(name: "chase-car", mode: .arena(.grid), humans: 1, cam: .chase, secs: 7, control: .free, bike: "monolith")
         ]
         for c in cases {
             let ms = MatchSettings(mode: c.mode, controlMode: c.control, difficulty: .hard, trailFade: 0, rivals: 3,
-                                   humans: c.humans, seed: 1234)
+                                   humans: c.humans, humanBikes: [c.bike, c.bike], seed: 1234)
             let hud = HUDModel()
             let s = GameSession(settings: ms, cameraMode: c.cam, ghost: nil, hud: hud, envProvider: { env($0) })
             s.demoMode = true

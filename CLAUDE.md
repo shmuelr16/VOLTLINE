@@ -43,7 +43,8 @@ Sources/Voltline/            the app
   Render/Renderer.swift      MTKViewDelegate; HDR passes, planar reflection, bloom chain, composite
   Render/ShaderSource.swift  all Metal shaders
   Render/Environment.swift   static city/arena/track geometry per scene (instanced)
-  Render/Meshes.swift        procedural meshes incl. 5 bike designs
+  Render/Meshes.swift        procedural mesh builder (sweep, tube, revolve, ellipsoid)
+  Render/Vehicles.swift      5 bikes + 2 cars, armored rider/driver (IK limbs), hubless and turbine wheels
   Render/RenderTypes.swift   GPU structs, RenderFrame, wall mesher
   Render/Camera.swift        chase / tactical / cockpit rigs
   Render/Particles.swift     derezz shards, sparks, rings
@@ -60,6 +61,8 @@ Sources/Voltline/            the app
 - Arena geometry is simulated in "arena space"; the rotor arena spins, so the renderer receives
   `arenaModel` and trails are meshed in arena space.
 - The simulation runs at a fixed 120 Hz (`World.dt`); rendering interpolates nothing and runs at the display rate.
+- Vertex glow: 0…1 mixes in the racer tint; negative = fixed-color emitter of strength -glow.
+- Cockpit camera is true first person (eye in the helmet, own head mesh hidden).
 - Classic mode: 90° turns queued from key taps. Free mode: analog steering. Race always uses free steering.
 - Trails are lethal walls; a bike ignores the last 3 m of its own trail. `trailFade` 0 means permanent.
 - Graphics presets scale internal resolution, reflection resolution, rain count, bloom levels and city density.

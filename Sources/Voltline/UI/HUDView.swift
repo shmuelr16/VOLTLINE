@@ -140,9 +140,6 @@ struct PlayerPanel: View {
                 RadialGradient(colors: [.clear, Theme.danger.opacity(Double(p.danger) * 0.45)], center: .center,
                                startRadius: 200, endRadius: 700)
             }
-            if p.cockpit {
-                CockpitFrame(color: p.color)
-            }
             // Speed + energy (bottom left)
             VStack(alignment: .leading, spacing: 6) {
                 if split {
@@ -217,34 +214,6 @@ struct EnergyBar: View {
                     }
                 }
             }
-        }
-    }
-}
-
-struct CockpitFrame: View {
-    let color: Color
-    var body: some View {
-        GeometryReader { g in
-            Path { p in
-                let w = g.size.width, h = g.size.height
-                p.move(to: CGPoint(x: 0, y: h * 0.78))
-                p.addLine(to: CGPoint(x: w * 0.22, y: h * 0.9))
-                p.addLine(to: CGPoint(x: w * 0.78, y: h * 0.9))
-                p.addLine(to: CGPoint(x: w, y: h * 0.78))
-                p.addLine(to: CGPoint(x: w, y: h))
-                p.addLine(to: CGPoint(x: 0, y: h))
-                p.closeSubpath()
-            }
-            .fill(LinearGradient(colors: [Color.black.opacity(0.75), Color.black.opacity(0.95)], startPoint: .top, endPoint: .bottom))
-            Path { p in
-                let w = g.size.width, h = g.size.height
-                p.move(to: CGPoint(x: 0, y: h * 0.78))
-                p.addLine(to: CGPoint(x: w * 0.22, y: h * 0.9))
-                p.addLine(to: CGPoint(x: w * 0.78, y: h * 0.9))
-                p.addLine(to: CGPoint(x: w, y: h * 0.78))
-            }
-            .stroke(color, lineWidth: 2)
-            .shadow(color: color, radius: 6)
         }
     }
 }

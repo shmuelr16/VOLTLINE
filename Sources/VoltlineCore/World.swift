@@ -107,7 +107,7 @@ public final class World {
         }
         var colorPool = Palette.rivalOrder.filter { !usedColors.contains($0) }
         if colorPool.isEmpty { colorPool = [Palette.white] }
-        let rivalModels = ["vanta", "helix", "lancer", "nova", "wraith"]
+        let rivalModels = ["vanta", "helix", "lancer", "nova", "wraith", "phantom"]
         for r in 0..<rivals {
             let id = humans + r
             let c = colorPool[r % colorPool.count]

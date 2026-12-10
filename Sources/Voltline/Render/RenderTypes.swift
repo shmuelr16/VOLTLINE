@@ -61,31 +61,8 @@ struct PostUniforms {
 }
 
 enum MeshKind: Int, CaseIterable {
-    case cube, glowCube, wedge, shard, cell, quad, ring, cylinderY, wheel
-    case bodyVanta, bodyLancer, bodyHelix, bodyNova, bodyWraith
+    case cube, glowCube, wedge, shard, cell, quad, ring, cylinderY
     case platform
-    case canopyVanta, canopyLancer, canopyHelix, canopyNova, canopyWraith
-
-    /// Glass canopy mesh that belongs to a body mesh.
-    var canopy: MeshKind {
-        switch self {
-        case .bodyLancer: return .canopyLancer
-        case .bodyHelix: return .canopyHelix
-        case .bodyNova: return .canopyNova
-        case .bodyWraith: return .canopyWraith
-        default: return .canopyVanta
-        }
-    }
-
-    static func body(for bikeId: String) -> MeshKind {
-        switch bikeId {
-        case "lancer": return .bodyLancer
-        case "helix": return .bodyHelix
-        case "nova": return .bodyNova
-        case "wraith": return .bodyWraith
-        default: return .bodyVanta
-        }
-    }
 }
 
 struct CameraView {
@@ -95,15 +72,15 @@ struct CameraView {
     var fov: Float = 1.1
     /// Normalized viewport (x, y, w, h) with y measured from the top.
     var viewport: V4 = V4(0, 0, 1, 1)
-    var hiddenBike: Int = -1
+    var firstPerson: Int = -1   // bike whose rider's helmet is hidden (first-person view)
     var blur: Float = 0
     var chroma: Float = 0
 }
 
 struct BikeDraw {
-    var body: MeshKind
+    var vehicle: String
     var model: Mat4
-    var wheels: (Mat4, Mat4)
+    var wheels: [Mat4]
     var color: Vec3
     var glow: Float
     var id: Int

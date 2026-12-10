@@ -105,8 +105,9 @@ float edgeAmount(float3 lp, float3 scale, float width) {
 }
 
 fragment float4 lit_fs(LitOut in [[stage_in]], constant FrameUniforms& U [[buffer(2)]]) {
-    float3 N = normalize(in.normal);
     float3 V = normalize(U.cameraPos.xyz - in.worldPos);
+    float3 N = normalize(in.normal);
+    N = dot(N, V) < 0.0 ? -N : N;   // two-sided: open shells and interiors light correctly
     float3 L = normalize(U.lightDir.xyz);
     float3 H = normalize(L + V);
     float ndl = max(dot(N, L), 0.0);
@@ -114,16 +115,19 @@ fragment float4 lit_fs(LitOut in [[stage_in]], constant FrameUniforms& U [[buffe
     float3 albedo = in.color;
     float mode = in.params.x;
     float glowI = in.tint.a;
+    float gT = saturate(in.glow);           // racer-colored glow
+    float gF = max(-in.glow, 0.0);          // fixed-color emitter (headlights, screens)
+    float gM = step(0.001, abs(in.glow));   // emissive surfaces skip diffuse light and reflections
 
-    float3 col = albedo * (0.35 * hemi + 0.8 * ndl) * float3(0.75, 0.85, 1.0);
+    float3 col = albedo * (0.35 * hemi + 0.8 * ndl) * float3(0.75, 0.85, 1.0) * (1.0 - gM);
     float spec = pow(max(dot(N, H), 0.0), 70.0) * 0.45;
-    col += spec * float3(0.55, 0.75, 1.0) * (1.0 - in.glow);
+    col += spec * float3(0.55, 0.75, 1.0) * (1.0 - gM);
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
-    col += fres * float3(0.04, 0.1, 0.18) * (1.0 - in.glow);
+    col += fres * float3(0.04, 0.1, 0.18) * (1.0 - gM);
     // Downward bounce from the glowing floor grid.
     col += max(-N.y, 0.0) * U.gridColor.rgb * 0.05;
 
-    col += in.glow * in.tint.rgb * glowI;
+    col += gT * glowI * (in.tint.rgb + 0.1) + albedo * gF;
 
     // Glossy clear-coat: reflect a stylized neon horizon so dark hulls keep a readable silhouette.
     float3 R = reflect(-V, N);
@@ -132,18 +136,18 @@ fragment float4 lit_fs(LitOut in [[stage_in]], constant FrameUniforms& U [[buffe
                 + U.gridColor.rgb * 0.12 * saturate(-R.y);
     float F = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
     float gloss = (mode < 0.5) ? 1.0 : 0.35;
-    col += envC * F * (1.0 - in.glow) * gloss;
+    col += envC * F * (1.0 - gM) * gloss;
     // Nearby bike glow lights the surfaces around it.
     int lcount = mode < 0.5 ? int(U.misc.x) : 0;   // vehicles and props only; buildings skip it
     for (int i = 0; i < lcount; i++) {
         float3 d = U.lights[i].xyz - in.worldPos;
         float d2 = dot(d, d);
         float ndl2 = max(dot(N, d * rsqrt(d2 + 1e-4)), 0.0);
-        col += U.lightColors[i].rgb * U.lights[i].w * ndl2 * (albedo * 2.0 + 0.015) / (1.0 + d2 * 0.6) * (1.0 - in.glow);
+        col += U.lightColors[i].rgb * U.lights[i].w * ndl2 * (albedo * 2.0 + 0.015) / (1.0 + d2 * 0.6) * (1.0 - gM);
     }
     if (mode < 0.5) {
         // Vehicles: faint rim in their own color.
-        col += in.tint.rgb * fres * 0.05 * min(glowI, 5.0) * (1.0 - in.glow);
+        col += in.tint.rgb * fres * 0.05 * min(glowI, 5.0) * (1.0 - gM);
     }
 
     if (mode > 0.5 && mode < 1.5) {
@@ -198,7 +202,7 @@ fragment float4 holo_fs(LitOut in [[stage_in]], constant FrameUniforms& U [[buff
     float3 V = normalize(U.cameraPos.xyz - in.worldPos);
     float fres = pow(1.0 - abs(dot(N, V)), 2.0);
     float scan = 0.55 + 0.45 * sin(in.worldPos.y * 50.0 - U.cameraPos.w * 9.0);
-    float3 c = in.tint.rgb * (0.05 + fres * 0.9 + in.glow * 0.9) * scan * in.params.y;
+    float3 c = in.tint.rgb * (0.05 + fres * 0.9 + saturate(abs(in.glow)) * 0.9) * scan * in.params.y;
     c *= 1.0 - fogFactor(in.worldPos, U);
     return float4(c, 0.0);
 }

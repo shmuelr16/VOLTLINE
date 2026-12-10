@@ -40,21 +40,48 @@ struct MatchResult {
     var settings: MatchSettings
 }
 
-private let designCache: [String: BikeDesign] = {
-    var d: [String: BikeDesign] = [:]
-    for s in BikeCatalog.all { d[s.id] = BikeDesign.design(for: s.id) }
-    return d
-}()
-
 func makeBikeDraw(bikeId: String, pos: Vec3, heading: Float, pitch: Float, lean: Float, spin: Float,
                   color: Vec3, glow: Float, id: Int, arena: Mat4, hologram: Bool = false, alpha: Float = 1) -> BikeDraw {
-    let d = designCache[bikeId] ?? BikeDesign.design(for: bikeId)
+    let d = VehicleDesign.design(for: bikeId)
     let m = arena * bikeMatrix(pos: pos, heading: heading, pitch: pitch, lean: lean)
-    let ws = Vec3(d.wheelRadius, d.wheelRadius, d.wheelWidth)
-    let w0 = m * Mat4.translation(Vec3(-d.halfBase, d.wheelRadius, 0)) * Mat4.rotationZ(-spin) * Mat4.scale(ws)
-    let w1 = m * Mat4.translation(Vec3(d.halfBase, d.wheelRadius, 0)) * Mat4.rotationZ(-spin * 1.02) * Mat4.scale(ws)
-    return BikeDraw(body: MeshKind.body(for: bikeId), model: m, wheels: (w0, w1), color: color, glow: glow, id: id,
+    // The simulation spins wheels for a 0.6 m radius; scale to this vehicle's wheels.
+    let s = spin * 0.6 / d.wheelRadius
+    var wheels: [Mat4] = []
+    for (k, c) in d.wheels.enumerated() {
+        let mirror: Float = (d.kind == .car && c.z < 0) ? -1 : 1
+        let rot = Mat4.rotationZ(-s * (1 + Float(k) * 0.013))
+        wheels.append(m * Mat4.translation(c) * rot * Mat4.scale(Vec3(d.wheelRadius, d.wheelRadius, d.wheelWidth * mirror)))
+    }
+    return BikeDraw(vehicle: d.id, model: m, wheels: wheels, color: color, glow: glow, id: id,
                     hologram: hologram, alpha: alpha)
+}
+
+/// First-person camera for a vehicle: eye in the rider's helmet, looking slightly down the road.
+func firstPersonView(bikeId: String, pos: Vec3, heading: Float, pitch: Float, lean: Float, arena: Mat4) -> FirstPerson {
+    let d = VehicleDesign.design(for: bikeId)
+    let m = arena * bikeMatrix(pos: pos, heading: heading, pitch: pitch, lean: lean)
+    let eye = m.transformPoint(d.eye)
+    let look = d.kind == .car ? Vec3(1, -0.08, 0) : Vec3(1, -0.34, 0)
+    let target = eye + simd_normalize(m.transformDir(look)) * 10
+    return FirstPerson(eye: eye, target: target, up: simd_normalize(m.transformDir(Vec3(0, 1, 0))),
+                       fov: d.kind == .car ? 62 : 76)
+}
+
+/// Shortens a live wall polyline so it starts at the vehicle's tail instead of its center.
+func trimHead(_ pts: inout [TrailPoint], by length: Float) {
+    var remaining = length
+    while pts.count >= 2 && remaining > 0 {
+        let a = pts[pts.count - 2], b = pts[pts.count - 1]
+        let seg = simd_distance(a.p, b.p)
+        if seg <= remaining {
+            pts.removeLast()
+            remaining -= seg
+        } else {
+            let t = remaining / max(seg, 1e-5)
+            pts[pts.count - 1].p = b.p + (a.p - b.p) * t
+            remaining = 0
+        }
+    }
 }
 
 /// Runs a match: fixed-step simulation, cameras, round flow (replay + banners),
@@ -415,12 +442,14 @@ final class GameSession {
             if replaying {
                 let headPt: TrailPoint? = alive ? TrailPoint(p: pos, t: replayT, w: boosting ? Trail.boostWidth : Trail.normalWidth) : nil
                 Trail.polyline(points: b.trail.archive, head: headPt, tailTime: tail, headTime: replayT, into: &scratch)
+                if alive { trimHead(&scratch, by: VehicleDesign.design(for: b.spec.id).tail * 0.92) }
                 if !b.alive && b.deathTime <= replayT {
                     alpha = 1 - (replayT - b.deathTime) / Trail.dissolveTime
                 }
             } else {
                 if world.phase == .countdown { continue }
                 b.trail.livePolyline(tailTime: world.tailTime, now: world.time, into: &scratch)
+                if b.alive { trimHead(&scratch, by: VehicleDesign.design(for: b.spec.id).tail * 0.92) }
                 if b.trail.dissolveStart >= 0 {
                     alpha = 1 - (world.time - b.trail.dissolveStart) / Trail.dissolveTime
                 }
@@ -533,12 +562,15 @@ final class GameSession {
                 let vp = n == 1 ? V4(0, 0, 1, 1) : V4(Float(i) * 0.5, 0, 0.5, 1)
                 let focus = cameraTarget(for: i)
                 let b = world.bikes[focus]
+                let fp = b.alive ? firstPersonView(bikeId: b.spec.id, pos: b.pos, heading: b.visualHeading, pitch: b.pitch,
+                                                   lean: b.lean, arena: arenaM) : nil
                 cams[i].update(pos: b.alive ? b.pos : b.deathPos, heading: b.visualHeading, speed: b.alive ? b.speed : 0,
                                boosting: b.boosting, lean: b.lean, pitch: b.pitch, arena: arenaM, dt: dt,
-                               topSpeed: b.spec.topSpeed)
+                               topSpeed: b.spec.topSpeed, size: b.spec.kind == .car ? 1.3 : 1, firstPerson: fp)
                 let top = b.spec.topSpeed
                 let k = saturate((b.speed - top * 0.85) / (top * 0.7))
-                let blur: Float = b.alive ? (k * k * 0.022 + (b.boosting ? 0.008 : 0)) : 0
+                var blur: Float = b.alive ? (k * k * 0.022 + (b.boosting ? 0.008 : 0)) : 0
+                if cams[i].mode == .cockpit { blur *= 0.3 }   // the cockpit moves with the eye
                 frame.views.append(cams[i].view(viewport: vp, hidden: focus, blur: blur, chroma: b.boosting ? 0.004 : 0))
             }
         }

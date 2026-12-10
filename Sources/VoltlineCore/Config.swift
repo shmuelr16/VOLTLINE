@@ -69,10 +69,17 @@ public enum GameMode: Equatable {
 }
 
 /// Gameplay stats of a bike model. Visual design lives in the renderer (keyed by `id`).
+/// Vehicle body type. All vehicles share the same simulation; the kind changes looks and camera.
+public enum VehicleKind: String, Codable {
+    case bike, car
+    public var title: String { self == .bike ? "LIGHT BIKE" : "LIGHT CAR" }
+}
+
 public struct BikeSpec: Equatable {
     public let id: String
     public let name: String
     public let tagline: String
+    public var kind: VehicleKind = .bike
     public let cost: Int
     public let topSpeed: Float      // m/s
     public let accel: Float         // m/s^2
@@ -97,7 +104,11 @@ public enum BikeCatalog {
         BikeSpec(id: "nova", name: "NOVA RAY", tagline: "Short, twitchy, turns on a pixel.",
                  cost: 5000, topSpeed: 31, accel: 22, turnRate: 3.1, boostDrain: 0.3, boostMultiplier: 1.55),
         BikeSpec(id: "wraith", name: "WRAITH-X", tagline: "Prototype hull. Top of every chart.",
-                 cost: 8000, topSpeed: 34, accel: 21, turnRate: 2.9, boostDrain: 0.25, boostMultiplier: 1.65)
+                 cost: 8000, topSpeed: 34, accel: 21, turnRate: 2.9, boostDrain: 0.25, boostMultiplier: 1.65),
+        BikeSpec(id: "phantom", name: "PHANTOM GT", tagline: "Glass-roof coupe. Two seats, one purpose.", kind: .car,
+                 cost: 4000, topSpeed: 32, accel: 18, turnRate: 2.45, boostDrain: 0.28, boostMultiplier: 1.58),
+        BikeSpec(id: "monolith", name: "MONOLITH", tagline: "Armored grand tourer. Heavy, fast, unbothered.", kind: .car,
+                 cost: 10000, topSpeed: 35, accel: 17, turnRate: 2.3, boostDrain: 0.24, boostMultiplier: 1.62)
     ]
     public static func spec(_ id: String) -> BikeSpec { all.first { $0.id == id } ?? all[0] }
     public static func index(of id: String) -> Int { all.firstIndex { $0.id == id } ?? 0 }

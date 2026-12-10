@@ -12,6 +12,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var litPipe: MTLRenderPipelineState!
     private var holoPipe: MTLRenderPipelineState!
     private var glassPipe: MTLRenderPipelineState!
+    private struct VehicleMeshes { var body, head, glass, wheel: Mesh? }
+    private var vehicleMeshes: [String: VehicleMeshes] = [:]
     private var signPipe: MTLRenderPipelineState!
     private var floorPipe: MTLRenderPipelineState!
     private var trailPipe: MTLRenderPipelineState!
@@ -186,17 +188,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         b = MeshBuilder()
         b.cylinderZ(Mat4.translation(Vec3(0, 0.5, 0)) * Mat4.rotationX(.pi / 2), segments: 32, color: dark, glow: 0)
         add(.cylinderY, b)
-        add(.wheel, BikeDesign.buildWheel())
-        add(.bodyVanta, BikeDesign.design(for: "vanta").buildBody())
-        add(.bodyLancer, BikeDesign.design(for: "lancer").buildBody())
-        add(.bodyHelix, BikeDesign.design(for: "helix").buildBody())
-        add(.bodyNova, BikeDesign.design(for: "nova").buildBody())
-        add(.bodyWraith, BikeDesign.design(for: "wraith").buildBody())
-        add(.canopyVanta, BikeDesign.design(for: "vanta").buildCanopy())
-        add(.canopyLancer, BikeDesign.design(for: "lancer").buildCanopy())
-        add(.canopyHelix, BikeDesign.design(for: "helix").buildCanopy())
-        add(.canopyNova, BikeDesign.design(for: "nova").buildCanopy())
-        add(.canopyWraith, BikeDesign.design(for: "wraith").buildCanopy())
+        for spec in BikeCatalog.all {
+            let parts = VehicleDesign.design(for: spec.id).build()
+            vehicleMeshes[spec.id] = VehicleMeshes(
+                body: Mesh(device: device, builder: parts.body, label: "\(spec.id).body"),
+                head: Mesh(device: device, builder: parts.head, label: "\(spec.id).head"),
+                glass: Mesh(device: device, builder: parts.glass, label: "\(spec.id).glass"),
+                wheel: Mesh(device: device, builder: parts.wheel, label: "\(spec.id).wheel"))
+        }
         b = MeshBuilder()
         b.cylinderZ(Mat4.translation(Vec3(0, -0.15, 0)) * Mat4.rotationX(.pi / 2) * Mat4.scale(Vec3(1, 1, 0.3)),
                     segments: 64, color: Vec3(0.03, 0.035, 0.045), glow: 0)
@@ -341,14 +340,15 @@ final class Renderer: NSObject, MTKViewDelegate {
             cursor += n
         }
         var bikeOffsets: [(BikeDraw, Int)] = []
-        for b in frame.bikes where cursor + 3 <= instanceCapacity {
+        for b in frame.bikes where cursor + 1 + b.wheels.count <= instanceCapacity {
             let p: V4 = b.hologram ? V4(0, b.alpha, 0, 0) : V4(0, 0, 0, 0)
             let tint = V4(b.color.x, b.color.y, b.color.z, b.glow)
             instPtr[cursor] = InstanceData(model: b.model, tint: tint, params: p)
-            instPtr[cursor + 1] = InstanceData(model: b.wheels.0, tint: tint, params: p)
-            instPtr[cursor + 2] = InstanceData(model: b.wheels.1, tint: tint, params: p)
+            for (k, w) in b.wheels.enumerated() {
+                instPtr[cursor + 1 + k] = InstanceData(model: w, tint: tint, params: p)
+            }
             bikeOffsets.append((b, cursor))
-            cursor += 3
+            cursor += 1 + b.wheels.count
         }
         // Trails
         let trailPtr = trailBuf.contents().bindMemory(to: TrailVertex.self, capacity: trailCapacity)
@@ -393,7 +393,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             enc.setRenderPipelineState(litPipe)
             enc.setDepthStencilState(depthWrite)
             func drawMesh(_ k: MeshKind, buffer: MTLBuffer, offset: Int, count: Int) {
-                guard let m = meshes[k], count > 0 else { return }
+                drawMesh(meshes[k], buffer: buffer, offset: offset, count: count)
+            }
+            func drawMesh(_ mesh: Mesh?, buffer: MTLBuffer, offset: Int, count: Int) {
+                guard let m = mesh, count > 0 else { return }
                 enc.setVertexBuffer(m.vertexBuffer, offset: 0, index: 0)
                 enc.setVertexBuffer(buffer, offset: offset * MemoryLayout<InstanceData>.stride, index: 1)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32,
@@ -404,10 +407,15 @@ final class Renderer: NSObject, MTKViewDelegate {
                 for (k, buf, n) in e.props { drawMesh(k, buffer: buf, offset: 0, count: n) }
             }
             for (k, off, n) in offsets where k != .quad { drawMesh(k, buffer: instBuf, offset: off, count: n) }
-            for (b, off) in bikeOffsets where !b.hologram && b.id != v.hiddenBike {
-                drawMesh(b.body, buffer: instBuf, offset: off, count: 1)
-                drawMesh(.wheel, buffer: instBuf, offset: off + 1, count: 2)
+            // In first person the rider's own helmet would enclose the camera; the reflection keeps it.
+            let hideHead = reflection ? -1 : v.firstPerson
+            func drawVehicle(_ b: BikeDraw, _ off: Int) {
+                guard let vm = vehicleMeshes[b.vehicle] else { return }
+                drawMesh(vm.body, buffer: instBuf, offset: off, count: 1)
+                if b.id != hideHead { drawMesh(vm.head, buffer: instBuf, offset: off, count: 1) }
+                drawMesh(vm.wheel, buffer: instBuf, offset: off + 1, count: b.wheels.count)
             }
+            for (b, off) in bikeOffsets where !b.hologram { drawVehicle(b, off) }
             // Energy walls
             enc.setRenderPipelineState(trailPipe)
             enc.setDepthStencilState(depthRead)
@@ -434,17 +442,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             // Glass canopies over the riders
             enc.setDepthStencilState(depthRead)
             enc.setRenderPipelineState(glassPipe)
-            for (b, off) in bikeOffsets where !b.hologram && b.id != v.hiddenBike {
-                drawMesh(b.body.canopy, buffer: instBuf, offset: off, count: 1)
+            for (b, off) in bikeOffsets where !b.hologram {
+                drawMesh(vehicleMeshes[b.vehicle]?.glass, buffer: instBuf, offset: off, count: 1)
             }
             // Holograms (ghost) and signs
-            let ghosts = bikeOffsets.filter { $0.0.hologram && $0.0.id != v.hiddenBike }
+            let ghosts = bikeOffsets.filter { $0.0.hologram }
             if !ghosts.isEmpty {
                 enc.setRenderPipelineState(holoPipe)
-                for (b, off) in ghosts {
-                    drawMesh(b.body, buffer: instBuf, offset: off, count: 1)
-                    drawMesh(.wheel, buffer: instBuf, offset: off + 1, count: 2)
-                }
+                for (b, off) in ghosts { drawVehicle(b, off) }
             }
             if let e = env, let sb = e.signs, e.signCount > 0, let atlas = signAtlas {
                 enc.setRenderPipelineState(signPipe)

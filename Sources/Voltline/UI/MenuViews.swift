@@ -253,7 +253,7 @@ struct GarageView: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     GlowText(text: "GARAGE", size: 34, weight: .heavy, tracking: 6)
-                    Text("BIKES AND TRAIL COLORS").font(Theme.font(11, .semibold)).tracking(3).foregroundColor(Theme.subtle)
+                    Text("BIKES, CARS AND TRAIL COLORS").font(Theme.font(11, .semibold)).tracking(3).foregroundColor(Theme.subtle)
                 }
                 NeonPanel {
                     VStack(alignment: .leading, spacing: 14) {
@@ -270,6 +270,7 @@ struct GarageView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 14) {
+                Text(spec.kind.title).font(Theme.font(12, .bold)).tracking(4).foregroundColor(col.opacity(0.9))
                 GlowText(text: spec.name, size: 44, weight: .heavy, color: col, tracking: 8)
                 Text(spec.tagline.uppercased()).font(Theme.font(11, .semibold)).tracking(2).foregroundColor(Theme.subtle)
                 NeonPanel(color: col) {
